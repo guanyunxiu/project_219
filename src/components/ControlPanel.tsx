@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useCallback, useEffect, useState } from 'react'
 import { Upload, Mic, MicOff, Play, Pause, Volume2, Sparkles, RotateCcw, CircleDot, Activity } from 'lucide-react'
 import { useAudioStore } from '@/store/useAudioStore'
 import { useAudioAnalyzer } from '@/hooks/useAudioAnalyzer'
@@ -12,6 +12,8 @@ function formatTime(s: number) {
 
 export default function ControlPanel() {
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const progressRef = useRef<HTMLDivElement>(null)
+  const [isDragging, setIsDragging] = useState(false)
   const { loadFile, togglePlay, seek, setVolume, toggleMic } = useAudioAnalyzer()
 
   const isPlaying = useAudioStore((s) => s.isPlaying)
@@ -42,6 +44,34 @@ export default function ControlPanel() {
 
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0
   const isActive = isPlaying || isMicActive
+
+  const getSeekTime = useCallback((clientX: number) => {
+    const bar = progressRef.current
+    if (!bar || duration <= 0) return
+    const rect = bar.getBoundingClientRect()
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
+    seek(ratio * duration)
+  }, [duration, seek])
+
+  useEffect(() => {
+    if (!isDragging) return
+
+    const handleMove = (e: MouseEvent) => {
+      e.preventDefault()
+      getSeekTime(e.clientX)
+    }
+
+    const handleUp = () => {
+      setIsDragging(false)
+    }
+
+    window.addEventListener('mousemove', handleMove)
+    window.addEventListener('mouseup', handleUp)
+    return () => {
+      window.removeEventListener('mousemove', handleMove)
+      window.removeEventListener('mouseup', handleUp)
+    }
+  }, [isDragging, getSeekTime])
 
   return (
     <div className="pointer-events-auto absolute bottom-0 left-0 right-0 z-20">
@@ -87,12 +117,14 @@ export default function ControlPanel() {
             <div className="mb-3 flex items-center gap-3 group">
               <span className="text-[10px] text-white/30 w-8 text-right font-mono tabular-nums">{formatTime(currentTime)}</span>
               <div
-                className="relative h-1 flex-1 cursor-pointer rounded-full overflow-hidden"
+                ref={progressRef}
+                className="relative h-2 flex-1 cursor-pointer rounded-full overflow-hidden"
                 style={{ background: 'rgba(255,255,255,0.06)' }}
-                onClick={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect()
-                  const x = (e.clientX - rect.left) / rect.width
-                  seek(x * duration)
+                onClick={(e) => getSeekTime(e.clientX)}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  setIsDragging(true)
+                  getSeekTime(e.clientX)
                 }}
               >
                 <div
@@ -100,13 +132,12 @@ export default function ControlPanel() {
                   style={{
                     width: `${progress}%`,
                     background: 'linear-gradient(90deg, #4400ff, #00ccff, #00ffaa)',
-                    transition: 'width 0.1s linear',
                   }}
                 />
                 <div
-                  className="absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-white/30 opacity-0 group-hover:opacity-100 transition-opacity"
+                  className="absolute top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full border-2 border-white/30 opacity-0 group-hover:opacity-100 transition-opacity"
                   style={{
-                    left: `calc(${progress}% - 6px)`,
+                    left: `calc(${progress}% - 7px)`,
                     background: '#4400ff',
                     boxShadow: '0 0 8px rgba(68,0,255,0.5)',
                   }}

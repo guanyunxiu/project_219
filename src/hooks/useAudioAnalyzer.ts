@@ -6,7 +6,8 @@ const FFT_SIZE = 256
 export function useAudioAnalyzer() {
   const audioContextRef = useRef<AudioContext | null>(null)
   const analyserRef = useRef<AnalyserNode | null>(null)
-  const sourceRef = useRef<MediaElementAudioSourceNode | MediaStreamAudioSourceNode | null>(null)
+  const mediaSourceRef = useRef<MediaElementAudioSourceNode | null>(null)
+  const streamSourceRef = useRef<MediaStreamAudioSourceNode | null>(null)
   const audioElementRef = useRef<HTMLAudioElement | null>(null)
   const micStreamRef = useRef<MediaStream | null>(null)
   const animFrameRef = useRef<number>(0)
@@ -22,6 +23,16 @@ export function useAudioAnalyzer() {
     }
     return audioContextRef.current
   }, [])
+
+  const ensureAnalyser = useCallback(() => {
+    if (!analyserRef.current) {
+      const ctx = ensureContext()
+      analyserRef.current = ctx.createAnalyser()
+      analyserRef.current.fftSize = FFT_SIZE
+      analyserRef.current.smoothingTimeConstant = 0.8
+    }
+    return analyserRef.current
+  }, [ensureContext])
 
   const analyze = useCallback(() => {
     const analyser = analyserRef.current
@@ -75,19 +86,32 @@ export function useAudioAnalyzer() {
     store.getState().setTimeDomainData(new Uint8Array(0))
   }, [store])
 
-  const loadFile = useCallback((file: File) => {
-    const ctx = ensureContext()
-    store.getState().setIsMicActive(false)
-
+  const disconnectMic = useCallback(() => {
     if (micStreamRef.current) {
       micStreamRef.current.getTracks().forEach((t) => t.stop())
       micStreamRef.current = null
     }
-
-    if (sourceRef.current) {
-      sourceRef.current.disconnect()
-      sourceRef.current = null
+    if (streamSourceRef.current) {
+      streamSourceRef.current.disconnect()
+      streamSourceRef.current = null
     }
+  }, [])
+
+  const disconnectFile = useCallback(() => {
+    if (mediaSourceRef.current) {
+      mediaSourceRef.current.disconnect()
+    }
+    if (analyserRef.current) {
+      analyserRef.current.disconnect()
+    }
+  }, [])
+
+  const loadFile = useCallback((file: File) => {
+    const ctx = ensureContext()
+    const analyser = ensureAnalyser()
+
+    disconnectMic()
+    store.getState().setIsMicActive(false)
 
     if (!audioElementRef.current) {
       audioElementRef.current = new Audio()
@@ -101,16 +125,14 @@ export function useAudioAnalyzer() {
     audio.src = url
     audio.volume = store.getState().volume
 
-    if (!analyserRef.current) {
-      analyserRef.current = ctx.createAnalyser()
-      analyserRef.current.fftSize = FFT_SIZE
-      analyserRef.current.smoothingTimeConstant = 0.8
+    if (!mediaSourceRef.current) {
+      mediaSourceRef.current = ctx.createMediaElementSource(audio)
     }
 
-    const source = ctx.createMediaElementSource(audio)
-    source.connect(analyserRef.current)
-    analyserRef.current.connect(ctx.destination)
-    sourceRef.current = source
+    mediaSourceRef.current.disconnect()
+    analyser.disconnect()
+    mediaSourceRef.current.connect(analyser)
+    analyser.connect(ctx.destination)
 
     audio.onloadedmetadata = () => {
       store.getState().setDuration(audio.duration)
@@ -132,7 +154,7 @@ export function useAudioAnalyzer() {
       store.getState().setIsPlaying(true)
       startAnalyzing()
     })
-  }, [ensureContext, startAnalyzing, stopAnalyzing, store])
+  }, [ensureContext, ensureAnalyser, disconnectMic, startAnalyzing, stopAnalyzing, store])
 
   const togglePlay = useCallback(() => {
     const audio = audioElementRef.current
@@ -169,17 +191,11 @@ export function useAudioAnalyzer() {
 
   const toggleMic = useCallback(async () => {
     const ctx = ensureContext()
+    const analyser = ensureAnalyser()
     const micActive = store.getState().isMicActive
 
     if (micActive) {
-      if (micStreamRef.current) {
-        micStreamRef.current.getTracks().forEach((t) => t.stop())
-        micStreamRef.current = null
-      }
-      if (sourceRef.current) {
-        sourceRef.current.disconnect()
-        sourceRef.current = null
-      }
+      disconnectMic()
       store.getState().setIsMicActive(false)
       stopAnalyzing()
       return
@@ -190,24 +206,16 @@ export function useAudioAnalyzer() {
       store.getState().setIsPlaying(false)
     }
 
-    if (sourceRef.current) {
-      sourceRef.current.disconnect()
-      sourceRef.current = null
-    }
+    disconnectFile()
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       micStreamRef.current = stream
 
-      if (!analyserRef.current) {
-        analyserRef.current = ctx.createAnalyser()
-        analyserRef.current.fftSize = FFT_SIZE
-        analyserRef.current.smoothingTimeConstant = 0.8
-      }
-
       const source = ctx.createMediaStreamSource(stream)
-      source.connect(analyserRef.current)
-      sourceRef.current = source
+      source.connect(analyser)
+
+      streamSourceRef.current = source
 
       store.getState().setIsMicActive(true)
       store.getState().setFileName('Microphone')
@@ -215,7 +223,7 @@ export function useAudioAnalyzer() {
     } catch {
       console.error('Microphone access denied')
     }
-  }, [ensureContext, startAnalyzing, stopAnalyzing, store])
+  }, [ensureContext, ensureAnalyser, disconnectFile, startAnalyzing, stopAnalyzing, store])
 
   useEffect(() => {
     return () => {
