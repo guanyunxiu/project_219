@@ -1,6 +1,6 @@
 import { useRef, useCallback, useEffect, useState } from 'react'
-import { Upload, Mic, MicOff, Play, Pause, Volume2, Sparkles, RotateCcw, CircleDot, Activity } from 'lucide-react'
-import { useAudioStore } from '@/store/useAudioStore'
+import { Upload, Mic, MicOff, Play, Pause, Volume2, Sparkles, RotateCcw, CircleDot, Activity, Camera, Zap } from 'lucide-react'
+import { useAudioStore, type CameraMode } from '@/store/useAudioStore'
 import { useAudioAnalyzer } from '@/hooks/useAudioAnalyzer'
 
 function formatTime(s: number) {
@@ -9,6 +9,15 @@ function formatTime(s: number) {
   const sec = Math.floor(s % 60)
   return `${m}:${sec.toString().padStart(2, '0')}`
 }
+
+const CAMERA_LABELS: Record<CameraMode, string> = {
+  orbit: 'Orbit',
+  front: 'Front',
+  topdown: 'Top',
+  tracking: 'Track',
+}
+
+const CAMERA_MODES: CameraMode[] = ['orbit', 'front', 'topdown', 'tracking']
 
 export default function ControlPanel() {
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -28,11 +37,14 @@ export default function ControlPanel() {
   const particlesEnabled = useAudioStore((s) => s.particlesEnabled)
   const autoRotate = useAudioStore((s) => s.autoRotate)
   const waveRingEnabled = useAudioStore((s) => s.waveRingEnabled)
+  const cameraMode = useAudioStore((s) => s.cameraMode)
+  const beat = useAudioStore((s) => s.beat)
 
   const setBloomEnabled = useAudioStore((s) => s.setBloomEnabled)
   const setParticlesEnabled = useAudioStore((s) => s.setParticlesEnabled)
   const setAutoRotate = useAudioStore((s) => s.setAutoRotate)
   const setWaveRingEnabled = useAudioStore((s) => s.setWaveRingEnabled)
+  const setCameraMode = useAudioStore((s) => s.setCameraMode)
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -73,6 +85,11 @@ export default function ControlPanel() {
     }
   }, [isDragging, getSeekTime])
 
+  const cycleCamera = () => {
+    const idx = CAMERA_MODES.indexOf(cameraMode)
+    setCameraMode(CAMERA_MODES[(idx + 1) % CAMERA_MODES.length])
+  }
+
   return (
     <div className="pointer-events-auto absolute bottom-0 left-0 right-0 z-20">
       <div className="mx-auto max-w-4xl px-4 pb-5">
@@ -108,6 +125,9 @@ export default function ControlPanel() {
                   <span className="text-[10px] text-white/25 font-mono">
                     {(averageAmplitude * 100).toFixed(0)}%
                   </span>
+                  {beat && (
+                    <Zap size={10} className="text-yellow-400/80" style={{ filter: 'drop-shadow(0 0 4px rgba(255,200,0,0.6))' }} />
+                  )}
                 </div>
               )}
             </div>
@@ -205,6 +225,19 @@ export default function ControlPanel() {
             </div>
 
             <div className="ml-auto flex items-center gap-1">
+              <button
+                onClick={cycleCamera}
+                className={`flex h-7 items-center gap-1 rounded-lg border px-2 text-[10px] transition-all duration-200 ${
+                  cameraMode !== 'orbit'
+                    ? 'border-[#ff8800]/25 bg-[#ff8800]/8 text-[#ff8800]'
+                    : 'border-white/5 bg-white/[0.02] text-white/20'
+                }`}
+                title={`Camera: ${CAMERA_LABELS[cameraMode]}`}
+              >
+                <Camera size={9} />
+                {CAMERA_LABELS[cameraMode]}
+              </button>
+
               <button
                 onClick={() => setBloomEnabled(!bloomEnabled)}
                 className={`flex h-7 items-center gap-1 rounded-lg border px-2 text-[10px] transition-all duration-200 ${

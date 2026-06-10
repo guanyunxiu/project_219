@@ -6,6 +6,8 @@ interface BandAmplitudes {
   treble: number
 }
 
+export type CameraMode = 'orbit' | 'front' | 'topdown' | 'tracking'
+
 interface AudioState {
   isPlaying: boolean
   isMicActive: boolean
@@ -21,6 +23,10 @@ interface AudioState {
   particlesEnabled: boolean
   autoRotate: boolean
   waveRingEnabled: boolean
+  beat: boolean
+  dominantFrequency: number
+  cameraMode: CameraMode
+  beatFlashIntensity: number
   setIsPlaying: (v: boolean) => void
   setIsMicActive: (v: boolean) => void
   setVolume: (v: number) => void
@@ -35,6 +41,10 @@ interface AudioState {
   setParticlesEnabled: (v: boolean) => void
   setAutoRotate: (v: boolean) => void
   setWaveRingEnabled: (v: boolean) => void
+  setBeat: (v: boolean) => void
+  setDominantFrequency: (v: number) => void
+  setCameraMode: (v: CameraMode) => void
+  setBeatFlashIntensity: (v: number) => void
 }
 
 export const useAudioStore = create<AudioState>((set) => ({
@@ -52,6 +62,10 @@ export const useAudioStore = create<AudioState>((set) => ({
   particlesEnabled: true,
   autoRotate: true,
   waveRingEnabled: true,
+  beat: false,
+  dominantFrequency: 0,
+  cameraMode: 'orbit',
+  beatFlashIntensity: 0,
   setIsPlaying: (v) => set({ isPlaying: v }),
   setIsMicActive: (v) => set({ isMicActive: v }),
   setVolume: (v) => set({ volume: v }),
@@ -66,4 +80,8 @@ export const useAudioStore = create<AudioState>((set) => ({
   setParticlesEnabled: (v) => set({ particlesEnabled: v }),
   setAutoRotate: (v) => set({ autoRotate: v }),
   setWaveRingEnabled: (v) => set({ waveRingEnabled: v }),
+  setBeat: (v) => set({ beat: v, beatFlashIntensity: v ? 1 : 0 }),
+  setDominantFrequency: (v) => set({ dominantFrequency: v }),
+  setCameraMode: (v) => set({ cameraMode: v }),
+  setBeatFlashIntensity: (v) => set({ beatFlashIntensity: v }),
 }))

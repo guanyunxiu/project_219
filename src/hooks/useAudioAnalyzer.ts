@@ -1,7 +1,10 @@
 import { useRef, useCallback, useEffect } from 'react'
 import { useAudioStore } from '@/store/useAudioStore'
 
-const FFT_SIZE = 256
+const FFT_SIZE = 1024
+
+const BEAT_THRESHOLD = 0.35
+const BEAT_COOLDOWN = 180
 
 export function useAudioAnalyzer() {
   const audioContextRef = useRef<AudioContext | null>(null)
@@ -11,6 +14,8 @@ export function useAudioAnalyzer() {
   const audioElementRef = useRef<HTMLAudioElement | null>(null)
   const micStreamRef = useRef<MediaStream | null>(null)
   const animFrameRef = useRef<number>(0)
+  const prevBassEnergyRef = useRef<number>(0)
+  const lastBeatTimeRef = useRef<number>(0)
 
   const store = useAudioStore
 
@@ -34,6 +39,28 @@ export function useAudioAnalyzer() {
     return analyserRef.current
   }, [ensureContext])
 
+  const detectBeat = useCallback((bass: number, now: number) => {
+    const delta = bass - prevBassEnergyRef.current
+    prevBassEnergyRef.current = bass
+    if (delta > BEAT_THRESHOLD && bass > 0.3 && (now - lastBeatTimeRef.current) > BEAT_COOLDOWN) {
+      lastBeatTimeRef.current = now
+      return true
+    }
+    return false
+  }, [])
+
+  const getDominantFrequency = useCallback((freqData: Uint8Array): number => {
+    let maxVal = 0
+    let maxIdx = 0
+    for (let i = 1; i < freqData.length; i++) {
+      if (freqData[i] > maxVal) {
+        maxVal = freqData[i]
+        maxIdx = i
+      }
+    }
+    return maxIdx / freqData.length
+  }, [])
+
   const analyze = useCallback(() => {
     const analyser = analyserRef.current
     if (!analyser) return
@@ -50,8 +77,9 @@ export function useAudioAnalyzer() {
     const avg = sum / freqData.length / 255
 
     const binCount = freqData.length
-    const bassEnd = Math.floor(binCount * 0.15)
-    const midEnd = Math.floor(binCount * 0.5)
+    const bassEnd = Math.floor(binCount * 0.08)
+    const midEnd = Math.floor(binCount * 0.35)
+    const trebleEnd = Math.floor(binCount * 0.7)
 
     let bassSum = 0
     let midSum = 0
@@ -59,19 +87,25 @@ export function useAudioAnalyzer() {
 
     for (let i = 0; i < bassEnd; i++) bassSum += freqData[i]
     for (let i = bassEnd; i < midEnd; i++) midSum += freqData[i]
-    for (let i = midEnd; i < binCount; i++) trebleSum += freqData[i]
+    for (let i = midEnd; i < trebleEnd; i++) trebleSum += freqData[i]
 
     const bass = bassEnd > 0 ? bassSum / bassEnd / 255 : 0
     const mid = (midEnd - bassEnd) > 0 ? midSum / (midEnd - bassEnd) / 255 : 0
-    const treble = (binCount - midEnd) > 0 ? trebleSum / (binCount - midEnd) / 255 : 0
+    const treble = (trebleEnd - midEnd) > 0 ? trebleSum / (trebleEnd - midEnd) / 255 : 0
+
+    const now = performance.now()
+    const isBeat = detectBeat(bass, now)
+    const dominantFreq = getDominantFrequency(freqData)
 
     store.getState().setAverageAmplitude(avg)
     store.getState().setBandAmplitudes({ bass, mid, treble })
     store.getState().setFrequencyData(freqData)
     store.getState().setTimeDomainData(timeData)
+    store.getState().setBeat(isBeat)
+    store.getState().setDominantFrequency(dominantFreq)
 
     animFrameRef.current = requestAnimationFrame(analyze)
-  }, [store])
+  }, [store, detectBeat, getDominantFrequency])
 
   const startAnalyzing = useCallback(() => {
     cancelAnimationFrame(animFrameRef.current)
@@ -84,6 +118,8 @@ export function useAudioAnalyzer() {
     store.getState().setBandAmplitudes({ bass: 0, mid: 0, treble: 0 })
     store.getState().setFrequencyData(new Uint8Array(0))
     store.getState().setTimeDomainData(new Uint8Array(0))
+    store.getState().setBeat(false)
+    store.getState().setDominantFrequency(0)
   }, [store])
 
   const disconnectMic = useCallback(() => {

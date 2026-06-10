@@ -63,19 +63,37 @@ export default function StageGround() {
     return texture
   }, [])
 
+  const beatFlashRef = useRef(0)
+
   useFrame((state) => {
     const amplitude = useAudioStore.getState().averageAmplitude
     const bandAmp = useAudioStore.getState().bandAmplitudes
+    const beat = useAudioStore.getState().beat
+    const dominantFreq = useAudioStore.getState().dominantFrequency
     const t = state.clock.elapsedTime
+
+    if (beat) {
+      beatFlashRef.current = 1
+    }
+    beatFlashRef.current *= 0.9
 
     if (meshRef.current) {
       meshRef.current.rotation.y += 0.002
       const mat = meshRef.current.material as THREE.MeshStandardMaterial
-      mat.color.setHSL(0.65, 0.3, 0.03 + amplitude * 0.12)
-      mat.emissiveIntensity = 0.08 + amplitude * 0.6
+      const flashHue = dominantFreq > 0 ? dominantFreq : 0.65
+      mat.color.setHSL(flashHue, 0.3 + beatFlashRef.current * 0.4, 0.03 + amplitude * 0.12 + beatFlashRef.current * 0.08)
+      mat.emissiveIntensity = 0.08 + amplitude * 0.6 + beatFlashRef.current * 1.2
+      mat.emissive.setHSL(flashHue, 0.5, 0.15 + beatFlashRef.current * 0.3)
     }
     if (gridRef.current) {
       gridRef.current.rotation.y += 0.002
+      const mat = gridRef.current.material
+      const flashColor = new THREE.Color().setHSL(dominantFreq > 0 ? dominantFreq : 0.7, 0.4 + beatFlashRef.current * 0.4, 0.15 + beatFlashRef.current * 0.25)
+      if (Array.isArray(mat)) {
+        (mat as THREE.LineBasicMaterial[]).forEach((c) => { c.color.lerp(flashColor, 0.1) })
+      } else if (mat instanceof THREE.LineBasicMaterial) {
+        mat.color.lerp(flashColor, 0.1)
+      }
     }
 
     if (ring1Ref.current) {

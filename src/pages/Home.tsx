@@ -35,7 +35,7 @@ export default function Home() {
       </div>
 
       <div className="pointer-events-none fixed bottom-5 right-6 z-30">
-        <span className="text-[9px] text-white/10 tracking-widest font-mono">v2.0</span>
+        <span className="text-[9px] text-white/10 tracking-widest font-mono">v3.0</span>
       </div>
     </div>
   )
